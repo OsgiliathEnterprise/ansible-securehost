@@ -34,10 +34,10 @@
     ipaclient_servers: "{{ securehost_idm_hostname }}"
     ipaserver_domain: "{{ company_domain }}"
     ipaserver_realm: "{{ company_domain | upper }}"
-    ipaclient_force_join: False
+    ipaclient_force_join: "{{ ipa_client_force | default(false) }}"
     ipaclient_hostname: "{{ securehost_currenthost_hostname }}"
     # ipaclient_ip_addresses: "{{ [securehost_idm_master_ip.msg | ansible.utils.ipv4] }}"
-    # ipaclient_force: True
+    # ipaclient_force: "{{ ipa_client_force | default(false) }}"
     ipaclient_no_ntp: "{{ True if (ansible_facts['virtualization_type'] is defined and ansible_facts['virtualization_type'] in ['container']) else False }}"
     ipaclient_all_ip_addresses: True
     ipaclient_allow_repair: True
