@@ -26,7 +26,7 @@
     gather_subset:
       - network
   register: ipamasterssetup
-  delegate_to: "{{ groups[idm_group][0] }}" # TODO concat all masters IPs
+  delegate_to: "{{ groups[idm_group] | first }}" # TODO concat all masters IPs
 
 - name: Facts | debug ipa server network information
   ansible.builtin.debug:
@@ -41,7 +41,7 @@
 - name: Facts | retrieve current hostname without delegate
   ansible.builtin.command: "hostname"
   changed_when: false
-  delegate_to: "{{ groups[idm_group][0] }}" # TODO concat all masters IPs
+  delegate_to: "{{ groups[idm_group] | first }}" # TODO concat all masters IPs
   register: securehost_idm_current_hostname
 
 - name: Facts | Set facts
@@ -57,6 +57,21 @@
          else ipamasterssetup.ansible_facts.ansible_default_ipv4.address | default(ipamasterssetup.ansible_facts.ansible_all_ipv4_addresses[0]) }}
     # Do not use this one: on some ansible versions idm_preferred_nic won't be resolved securehost_idm_ip: "{{ ipamasterssetup.ansible_facts['ansible_' + idm_preferred_nic | replace('-', '_')].ipv4.address if idm_preferred_nic is defined else ipamasterssetup.ansible_facts.ansible_default_ipv4.address | default(ipamasterssetup.ansible_facts.ansible_all_ipv4_addresses[0]) }}"
     securehost_idm_hostname: "{{ [securehost_idm_current_hostname.stdout if securehost_idm_current_hostname.stdout is defined else (hostvars[groups[idm_group][0]].hostname | default(idm_server_default_domain_prefix + '.' + company_domain))] | flatten }}"
+
+# Separate tasks: a set_fact value cannot reference a sibling key of the same
+# task (all values template against pre-task vars).
+- name: Facts | Set scratch Kerberos credential cache directory fact
+  # Directory on the idm host holding the per-purpose scratch caches,
+  # consumed via environment: KRB5CCNAME by the ipa queries in
+  # tasks/freeipa-client.yml (community.general.krb_ticket pattern).
+  ansible.builtin.set_fact:
+    securehost_scratch_cache_dir: /tmp/securehost
+
+- name: Facts | Set scratch Kerberos CA certificate cache fact
+  # inventory_hostname in the cache name is load-bearing: clients converge in
+  # parallel and would otherwise pre-clear each other's cache file.
+  ansible.builtin.set_fact:
+    securehost_ca_cert_ccache: "{{ securehost_scratch_cache_dir }}/{{ inventory_hostname }}-ca-cert.ccache"
 
 - name: Facts | client ip
   ansible.builtin.debug:
