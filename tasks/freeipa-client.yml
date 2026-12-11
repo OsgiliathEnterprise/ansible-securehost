@@ -64,42 +64,83 @@
   no_log: "{{ secure_logs }}"
   delegate_to: "{{ groups[idm_group][0] }}"
 
-##### Commands for testing
-#### kinit admin
-### ipa user-find
-### ipa user-add yume --first=yume --last=sensei --email=yume@senzei.io  --shell=/bin/bash --password
+# Scratch admin ticket for the two `ipa` cert queries below
+# (community.general.krb_ticket scratch-cache pattern, nameserver exemplar):
+# the queries authenticate via env: KRB5CCNAME instead of an in-shell
+# password-pipe into the host's ambient credential cache. Pre-cleared so a
+# stale/expired ticket is never reused; changed_when: false — the scratch
+# cache is ephemeral state, not configuration. krb_ticket shells to a
+# Kerberos CLI that cannot create the cache's parent directory, so the
+# directory is ensured first. One ticket serves both queries and is minted on
+# the idm host, so the realm admin password never flows to a client. The
+# cache path facts (securehost_scratch_cache_dir, securehost_ca_cert_ccache)
+# live in tasks/facts.yml.
+
+- name: Freeipa-client | ensure scratch Kerberos credential cache directory on idm
+  ansible.builtin.file:
+    path: "{{ securehost_scratch_cache_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  delegate_to: "{{ groups[idm_group] | first }}"
+  become: true
+
+- name: Freeipa-client | pre-clear scratch credential cache
+  ansible.builtin.file:
+    path: "{{ securehost_ca_cert_ccache }}"
+    state: absent
+  delegate_to: "{{ groups[idm_group] | first }}"
+  become: true
+  changed_when: false
+
+- name: Freeipa-client | acquire admin ticket into scratch cache
+  community.general.krb_ticket:
+    principal: admin
+    password: "{{ company_realm_password }}"
+    cache_name: "{{ securehost_ca_cert_ccache }}"
+  delegate_to: "{{ groups[idm_group] | first }}"
+  become: true
+  no_log: "{{ secure_logs }}"
+  changed_when: false
 
 - name: Freeipa-client | Get FreeIPA CA certificate serial number
+  # Shell exception: no native module extracts arbitrary `ipa cert-find`
+  # fields (freeipa.ansible_freeipa.ipacert handles issuance, not retrieval).
   ansible.builtin.shell: |
     set -o pipefail
-    kdestroy 2>/dev/null || true
-    echo '{{ company_realm_password }}' | kinit admin >/dev/null 2>&1
     ipa cert-find --status=VALID --subject="Certificate Authority" --raw \
       | grep "serial_number:" \
       | cut -d':' -f2 \
       | tr -d ' '
   args:
     executable: /bin/bash
+  environment:
+    KRB5CCNAME: "{{ securehost_ca_cert_ccache }}"
   register: ipa_ca_serial
   changed_when: false
   no_log: "{{ secure_logs }}"
   become: true
+  delegate_to: "{{ groups[idm_group] | first }}"
   retries: 3
   delay: 5
   until: ipa_ca_serial.rc == 0
 
 - name: Freeipa-client | Retrieve FreeIPA CA certificate
+  # Shell exception: no native module reads `ipa cert-show` certificate bytes
+  # (freeipa.ansible_freeipa.ipacert handles issuance, not retrieval).
   ansible.builtin.shell: |
     set -o pipefail
-    kdestroy 2>/dev/null || true
-    echo '{{ company_realm_password }}' | kinit admin >/dev/null 2>&1
     ipa cert-show {{ ipa_ca_serial.stdout | trim }} --raw
   args:
     executable: /bin/bash
+  environment:
+    KRB5CCNAME: "{{ securehost_ca_cert_ccache }}"
   register: ipa_ca_cert
   changed_when: false
   no_log: true
   become: true
+  delegate_to: "{{ groups[idm_group] | first }}"
   retries: 3
   delay: 5
   until: ipa_ca_cert.rc == 0
