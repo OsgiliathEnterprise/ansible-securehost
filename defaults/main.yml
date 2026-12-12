@@ -13,6 +13,9 @@ idm_client_default_domain_prefix: 'client'
 # idm_preferred_nic: 'eth0'
 # from ansible_routing
 standalone_role: True
+# Preserve host time sync (e.g. systemd-timesyncd) instead of rolling back to chronyd
+securehost_ipaclient_no_ntp: false
+securehost_manage_ntp: true
 reset_ipa_client: false
 ipa_client_force: false
 # Private network whose reverse zone must resolve via local bind instead of the public fallback.
