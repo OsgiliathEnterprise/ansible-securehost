@@ -38,7 +38,7 @@
     ipaclient_hostname: "{{ securehost_currenthost_hostname }}"
     # ipaclient_ip_addresses: "{{ [securehost_idm_master_ip.msg | ansible.utils.ipv4] }}"
     # ipaclient_force: "{{ ipa_client_force | default(false) }}"
-    ipaclient_no_ntp: "{{ True if (ansible_facts['virtualization_type'] is defined and ansible_facts['virtualization_type'] in ['container']) else False }}"
+    ipaclient_no_ntp: "{{ True if (securehost_ipaclient_no_ntp | default(true) | bool) or (ansible_facts['virtualization_type'] is defined and ansible_facts['virtualization_type'] in ['container']) else False }}"
     ipaclient_all_ip_addresses: True
     ipaclient_allow_repair: True
     ansible_become: True

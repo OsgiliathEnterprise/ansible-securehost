@@ -10,4 +10,5 @@
     name: geerlingguy.ntp
   become: True
   when:
+   - securehost_manage_ntp | default(false) | bool
    - ansible_facts['virtualization_type'] is not defined or ansible_facts['virtualization_type'] not in ['container']
