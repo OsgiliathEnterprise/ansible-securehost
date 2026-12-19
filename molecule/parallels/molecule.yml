@@ -44,11 +44,6 @@ platforms:
         auto_config: true
         network_name: private_network
         # virtualbox__intnet: "internalnetwork"
-    instance_raw_config_args:
-      - 'vm.network "forwarded_port", guest: 22, host: 12252, host_ip: "240.0.0.1"'
-      - "vm.boot_timeout = 900"
-      - "ssh.host = '127.0.0.1'"
-      - "ssh.port = 12252"
     groups:
       - ipaclients
 provisioner:
