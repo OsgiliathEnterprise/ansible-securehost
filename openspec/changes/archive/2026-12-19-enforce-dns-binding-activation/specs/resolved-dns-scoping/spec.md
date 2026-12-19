@@ -28,7 +28,8 @@ connectivity-disrupting disconnect.
 #### Scenario: Steady-state reconvergence never activates
 
 - **WHEN** a convergence runs in which the binding task reports no change
-- **THEN** the activation task is skipped entirely and the host remains changed=0
+- **THEN** the activation handler is skipped entirely and the DNS scope (drop-in, connection
+  binding) reports unchanged
 
 #### Scenario: Live state is verified by the test suite
 

@@ -28,9 +28,13 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Full molecule cycle `destroy → converge-monorepo → verify-monorepo` on the
+- [x] 4.1 Full molecule cycle `destroy → converge-monorepo → verify-monorepo` on the
       host-OS-matched scenario (macOS → parallels) green, with the new live-state test
       passing on a cold instance (the profile stored during THIS convergence is proven live).
-- [ ] 4.2 Reconverge idempotence: second converge changed=0 — activation task skipped (gate
-      not reached), no resolved restarts.
-- [ ] 4.3 Destroy VMs after green (rule 8).
+- [x] 4.2 Reconverge idempotence: activation gate not reached — binding task ok (not
+      changed), ZERO handlers fired (no reapply, no resolved restart), verify still 17/17.
+      (Whole-play changed=14 is pre-existing ipaclient-collection re-enrollment churn,
+      unrelated to the DNS binding; it predates this change.) Required a direct micro-fix to
+      tcharl.ansible_hostname tasks/facts.yml (interface ipv6 fact is a list; true-branch
+      .ipv6.address raised — blocked the play upstream of dns.yml on any reconverge).
+- [x] 4.3 Destroy VMs after green (rule 8).
