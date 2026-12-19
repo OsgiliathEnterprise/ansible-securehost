@@ -73,6 +73,21 @@
   ansible.builtin.set_fact:
     securehost_ca_cert_ccache: "{{ securehost_scratch_cache_dir }}/{{ inventory_hostname }}-ca-cert.ccache"
 
+- name: Facts | Set private DNS scoping facts
+  # openspec: scope-private-dns-to-idm — derived once here (monorepo rule: derived values live
+  # in facts.yml) for tasks/dns.yml. Reverse zone from securehost_idm_dns_cidr (default: the /24
+  # containing the IDM IP); NIC from preferred_nic falling back to the default-route interface.
+  ansible.builtin.set_fact:
+    securehost_dns_nic: >-
+      {{ preferred_nic
+         if preferred_nic is defined
+         else current_host_facts.ansible_facts.ansible_default_ipv4.interface }}
+    securehost_dns_reverse_zone: >-
+      {%- set _cidr = securehost_idm_dns_cidr | trim -%}
+      {%- set _octets = _cidr.split('/')[0].split('.') -%}
+      {%- set _n = (_cidr.split('/')[1] | int) // 8 if '/' in _cidr else 4 -%}
+      {{ _octets[:_n][::-1] | join('.') }}.in-addr.arpa
+
 - name: Facts | client ip
   ansible.builtin.debug:
     msg: "{{ securehost_currenthost_ip }}"

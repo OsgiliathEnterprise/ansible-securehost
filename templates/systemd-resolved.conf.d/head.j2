@@ -1,7 +1,13 @@
-{% set _cidr = securehost_idm_dns_cidr %}
-{% set _octets = _cidr.split('/')[0].split('.') %}
-{% set _n = (_cidr.split('/')[1] | int) // 8 %}
+# Global systemd-resolved configuration — PUBLIC FALLBACK ONLY.
+#
+# A resolved.conf.d drop-in cannot bind a domain to a single server: every [Resolve] DNS= server
+# shares the one global Domains= list, and resolved queries global servers in parallel and treats
+# a public resolver's NXDOMAIN for the company domain as a valid winning answer (no failover,
+# negative-cached). Declaring the private zones here would therefore let the public resolver
+# shadow the IDM-served zone (the production worker NotReady cascade). The private namespaces are
+# bound to the IDM server on the NetworkManager link instead — see tasks/dns.yml.
+# This file must contain nothing but the fallback: no Domains= line, no IDM address.
 [Resolve]
-DNS={{ idm_ip_to_set }}
-DNS=8.8.8.8
-Domains=~{{ domain }} ~{{ _octets[:_n][::-1] | join('.') }}.in-addr.arpa
+{% for server in securehost_dns_fallback %}
+DNS={{ server }}
+{% endfor %}
