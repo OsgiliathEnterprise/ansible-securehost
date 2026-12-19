@@ -1,0 +1,144 @@
+---
+# Per-link DNS binding on IPA clients — single-responder contract
+# (openspec: scope-private-dns-to-idm).
+#
+# systemd-resolved's global [Resolve] section cannot bind a domain to one server: every DNS=
+# server shares every Domains= entry, global servers are queried in parallel, and the public
+# resolver's authoritative NXDOMAIN for a publicly registered company domain is a valid winning
+# answer (no failover, negative-cached). The private namespace must therefore reach the IDM DNS
+# server ONLY, through the single mechanism that expresses per-server scoping: the NetworkManager
+# link (ipv4.dns + route-only "~" ipv4.dns-search entries, ignore-auto-dns so DHCP cannot inject
+# unscoped servers). head.conf keeps just the public fallback.
+#
+# Included from tasks/freeipa-client.yml AFTER ipa-client-install, which otherwise rewrites the
+# link's DNS state. Everything is fact-derived (securehost_idm_ip, securehost_dns_nic,
+# securehost_dns_reverse_zone in tasks/facts.yml) so any topology converges without extra
+# configuration; each derivation is overridable via securehost_dns_connection /
+# securehost_idm_dns_cidr / securehost_dns_fallback / securehost_dns_per_link /
+# securehost_dns_extra_domains.
+
+- name: DNS | create resolved.conf.d directory
+  ansible.builtin.file:
+    state: directory
+    dest: '/etc/systemd/resolved.conf.d'
+    mode: "0755"
+  become: true
+
+- name: DNS | render public-fallback-only resolved drop-in
+  ansible.builtin.template:
+    src: systemd-resolved.conf.d/head.j2
+    dest: /etc/systemd/resolved.conf.d/head.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart systemd-resolved
+
+# The template defers the resolved restart via a handler; flush it here so the running daemon
+# is current before the binding + reapply act on the link, instead of the restart lingering to
+# end-of-play (openspec scope-private-dns-to-idm 5.3).
+- name: DNS | flush deferred resolved restart before binding the link
+  ansible.builtin.meta: flush_handlers
+
+# Exception to the native-modules rule: community.general.nmcli has no query mode; discovering
+# the profile attached to a device requires nmcli itself. Read-only, so changed_when: false is
+# legitimate.
+- name: DNS | query the NetworkManager connection attached to the exposed NIC
+  ansible.builtin.command:
+    cmd: "nmcli -g GENERAL.CONNECTION device show {{ securehost_dns_nic }}"
+  register: securehost_dns_conn_query
+  changed_when: false
+  failed_when: false
+  become: true
+  when: securehost_dns_per_link | bool
+
+- name: DNS | resolve the managed connection name
+  ansible.builtin.set_fact:
+    securehost_dns_conn: >-
+      {{ securehost_dns_connection
+         if securehost_dns_connection | trim | length > 0
+         else (''
+               if securehost_dns_conn_query.stdout | trim in ('', '--')
+               else securehost_dns_conn_query.stdout | trim) }}
+  when: securehost_dns_per_link | bool
+
+# Pin-decision inputs (openspec scope-private-dns-to-idm D5): one read-only firewalld pass —
+# the interface's live zone (active zone holding it) and firewalld's default zone. Native
+# module, no shell. Same gate as the binding task below, so securehost_dns_zone is always
+# defined whenever the binding runs.
+- name: DNS | read firewalld zone state for the pin decision
+  ansible.posix.firewalld_info:
+    active_zones: true
+  register: securehost_dns_firewalld
+  changed_when: false
+  become: true
+  when:
+    - securehost_dns_per_link | bool
+    - securehost_dns_conn | default('') | trim | length > 0
+
+- name: DNS | derive the interface live zone and firewalld default zone
+  # dict2items over the ACTIVE zones only (active_zones: true) — find the zone whose
+  # interfaces hold the bound NIC. Interface in no active zone, or zones absent
+  # (transient), yields '' → treated as default zone → no pin below.
+  ansible.builtin.set_fact:
+    securehost_dns_live_zone: >-
+      {{ (securehost_dns_firewalld.firewalld_info.zones | default({})) | dict2items
+         | selectattr('value.interfaces', 'defined')
+         | selectattr('value.interfaces', 'contains', securehost_dns_nic)
+         | map(attribute='key') | first | default('') }}
+    securehost_dns_default_zone: >-
+      {{ securehost_dns_firewalld.firewalld_info.default_zone | default('') }}
+  when:
+    - securehost_dns_per_link | bool
+    - securehost_dns_conn | default('') | trim | length > 0
+
+- name: DNS | decide the zone pinned on the bound profile
+  # Explicit securehost_firewalld_zone wins; else pin only a live zone that differs from
+  # the default zone (routing moved the interface — e.g. reverse_proxy), so a
+  # default-zone host is never frozen into its profile (decide, don't parrot).
+  # Two-step fact chain on purpose: set_fact data must not lazy-reference sibling task
+  # vars (loop/late-binding resolution quirk yields stale values).
+  ansible.builtin.set_fact:
+    securehost_dns_zone: >-
+      {{ securehost_firewalld_zone | trim
+         if securehost_firewalld_zone | trim | length > 0
+         else (securehost_dns_live_zone
+               if securehost_dns_live_zone not in ('', securehost_dns_default_zone)
+               else '') }}
+  when:
+    - securehost_dns_per_link | bool
+    - securehost_dns_conn | default('') | trim | length > 0
+
+- name: DNS | bind private zones exclusively to the IDM server on the managed connection
+  community.general.nmcli:
+    conn_name: "{{ securehost_dns_conn }}"
+    state: present
+    dns4:
+      - "{{ securehost_idm_ip }}"
+    # Sanitized: trim entries, drop empties BEFORE `~`-normalization, then dedup. An empty
+    # entry would normalize to a bare `~` = route-only root zone — wildcard-poison: every
+    # query, public namespaces included, would be routed to the IDM server.
+    dns4_search: >-
+      {{ (['~' + company_domain, '~' + securehost_dns_reverse_zone]
+          + (securehost_dns_extra_domains | default([]) | map('trim')
+             | reject('equalto', '') | list))
+         | map('regex_replace', '^~?', '~')
+         | reject('equalto', '~') | unique | list }}
+    dns4_ignore_auto: true
+    # v6 twin of dns4_ignore_auto: DHCPv6 must not inject unscoped resolvers into the bound
+    # link (-> ipv6.ignore-auto-dns).
+    dns6_ignore_auto: true
+    # Zone pin per the decision task above: '' → omit, the interface follows firewalld's
+    # default zone dynamically (kube hosts); non-empty → the profile carries the zone so any
+    # re-activation re-binds it instead of dropping the NIC to the default zone (routing-
+    # moved hosts, e.g. reverse_proxy).
+    zone: "{{ securehost_dns_zone if securehost_dns_zone | trim | length > 0 else omit }}"
+    conn_reload: true
+  notify: Activate managed NetworkManager connection
+  become: true
+  when:
+    - securehost_dns_per_link | bool
+    - securehost_dns_conn | default('') | trim | length > 0
+
+- name: DNS | flush deferred connection activation so the updated profile takes effect immediately
+  ansible.builtin.meta: flush_handlers

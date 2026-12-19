@@ -21,3 +21,30 @@ ipa_client_force: false
 # Private network whose reverse zone must resolve via local bind instead of the public fallback.
 # Defaults to the /24 containing securehost_idm_ip; override per scenario for other subnets (octet-aligned prefixes). Align it with ansible nameserver_reverse_zone_prefix
 securehost_idm_dns_cidr: "{{ securehost_idm_ip | ansible.utils.ipsubnet(24) }}"
+# --- Private DNS scoping (openspec: scope-private-dns-to-idm) ---------------------------------
+# Public fallback resolver(s) contributed by /etc/systemd/resolved.conf.d/head.conf. The private
+# namespaces are never routed here — they are bound to the IDM server on the NM link (dns.yml).
+securehost_dns_fallback:
+  - 8.8.8.8
+# Manage the per-link binding (ipv4.dns / route-only dns-search / ignore-auto-dns) on the
+# NetworkManager connection. Set false only when the link is managed elsewhere (e.g.
+# systemd-networkd); the fallback-only drop-in still converges.
+securehost_dns_per_link: true
+# NetworkManager connection profile holding the binding. Empty = auto: the connection attached to
+# the client's exposed NIC. Override only for exotic setups (e.g. several profiles per device).
+securehost_dns_connection: ''
+# Additional private zones bound to the IDM server on top of company_domain + the reverse zone
+# derived from securehost_idm_dns_cidr (bare zone names, "~" route-only scope is added). Mirrors
+# freeipa_server_dns_extra_domains; set by tcharl.ansible_orchestration's role defaults so clients
+# resolve the Kubernetes service CIDR reverse zone through the system resolver.
+securehost_dns_extra_domains: []
+# Firewalld zone decision for the bound connection (openspec scope-private-dns-to-idm D5).
+# Any interface re-activation (device reapply, NM restart) re-binds the zone from
+# connection.zone — an empty profile value silently drops the NIC to firewalld's default
+# zone, erasing routing's permanent --add-interface binding (observed on idm: FedoraServer,
+# DNS/LDAP/Kerberos refused from the kube hosts). Empty (default) = derive: pin the live
+# zone only when it differs from the default zone (routing moved the interface there);
+# otherwise omit the pin so a default-zone host keeps following the default zone
+# dynamically — never parrot the live zone, that would freeze kube hosts into
+# FedoraServer. Set explicitly to force a zone (e.g. reverse_proxy DMZ shape).
+securehost_firewalld_zone: ''

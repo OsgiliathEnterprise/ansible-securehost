@@ -155,22 +155,9 @@
   become: true
   notify: Update CA trust
 
-- name: Freeipa-client | create resolved.conf.d directory
-  become: true
-  ansible.builtin.file:
-    state: directory
-    dest: '/etc/systemd/resolved.conf.d'
-    mode: "0755"
-
-- name: Freeipa-client | add internal domain dns
-  ansible.builtin.template:
-    src: systemd-resolved.conf.d/head.j2
-    dest: /etc/systemd/resolved.conf.d/head.conf
-    owner: root
-    group: root
-    mode: "0644"
-  become: true
-  vars:
-    idm_ip_to_set: "{{ securehost_idm_ip }}"
-    domain: "{{ company_domain }}"
-  notify: Restart systemd-resolved
+# Resolver contract: private namespace (company domain + reverse zone) bound exclusively to the
+# IDM server via per-link NetworkManager configuration; head.conf keeps only the public fallback.
+# Runs AFTER ipa-client-install, which otherwise rewrites the link's DNS state.
+# See tasks/dns.yml and openspec change scope-private-dns-to-idm.
+- name: Freeipa-client | scope private DNS to the IDM server (drop-in + per-link binding)
+  ansible.builtin.include_tasks: dns.yml

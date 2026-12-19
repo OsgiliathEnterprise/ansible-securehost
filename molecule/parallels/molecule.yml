@@ -36,8 +36,9 @@ platforms:
       - ipaservers
   - name: client.osgiliath.test
     box: ${TESTBOX:-bento/fedora-43}
-    cpus: 2
-    memory: 3096
+    provider_options:
+      cpus: 2
+      memory: 3096
     interfaces:
       - type: dhcp
         # ip: "192.168.56.5"

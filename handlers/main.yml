@@ -11,3 +11,20 @@
     name: systemd-resolved
     state: restarted
   become: true
+
+# Exception to the native-modules rule: community.general.nmcli 'state: up' only runs
+# 'nmcli con up', which NetworkManager no-ops on an ALREADY-ACTIVE connection — the stored
+# profile changes (ipv4.dns / route-only dns-search / ignore-auto-dns from the binding task)
+# are then never pushed to the running resolver (observed in the sibling role
+# tcharl.freeipa_server CI: profile correct, live link kept the DHCP resolver). 'device
+# reapply' is the only NM call that pushes an updated profile onto the active device without
+# a disconnect; the '|| con up' fallback covers the not-yet-active case. This handler runs
+# ONLY when the binding task reported changed (handlers fire on notify), so changed_when:
+# true states what happens rather than masking — a steady-state reconverge never reaches it.
+- name: Activate managed NetworkManager connection
+  ansible.builtin.shell:
+    cmd: >-
+      nmcli device reapply {{ securehost_dns_nic }}
+      || nmcli con up "{{ securehost_dns_conn }}"
+  changed_when: true
+  become: true
