@@ -32,14 +32,6 @@ platforms:
         auto_config: true
         network_name: private_network
         # virtualbox__intnet: "internalnetwork"
-    # macOS Bitdefender network extension breaks Vagrant's guest-IP probe and direct SSH to the
-    # VM subnet: forward SSH to a loopback port (host_ip binds the listener) and pin Vagrant's
-    # communicator to it. Entries are rendered as `c.<entry>` in the generated Vagrantfile.
-    instance_raw_config_args:
-      - 'vm.network "forwarded_port", guest: 22, host: 12251, host_ip: "240.0.0.1"'
-      - "vm.boot_timeout = 900"
-      - "ssh.host = '127.0.0.1'"
-      - "ssh.port = 12251"
     groups:
       - ipaservers
   - name: client.osgiliath.test
