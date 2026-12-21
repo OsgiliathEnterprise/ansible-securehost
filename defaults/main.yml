@@ -17,7 +17,10 @@ standalone_role: True
 securehost_ipaclient_no_ntp: false
 securehost_manage_ntp: true
 reset_ipa_client: false
+# Disable force/repair on normal converges so healthy clients are skipped (idempotent).
+# Override explicitly (e.g. -e ipa_client_force=true -e ipa_client_allow_repair=true) when drift is detected.
 ipa_client_force: false
+ipa_client_allow_repair: false
 # Private network whose reverse zone must resolve via local bind instead of the public fallback.
 # Defaults to the /24 containing securehost_idm_ip; override per scenario for other subnets (octet-aligned prefixes). Align it with ansible nameserver_reverse_zone_prefix
 securehost_idm_dns_cidr: "{{ securehost_idm_ip | ansible.utils.ipsubnet(24) }}"

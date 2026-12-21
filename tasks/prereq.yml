@@ -28,7 +28,15 @@
     reload: yes
   become: yes
 
-# NM will switch to Resolved as DNS resolver, thus we need to start it before NetworkManager
+# NM switches to systemd-resolved as DNS resolver when resolved is active, so start resolved first.
+- name: Prereq | Start Systemd Resolved service
+  ansible.builtin.service:
+    name: systemd-resolved
+    enabled: True
+    state: started
+  become: true
+  notify: Reload NetworkManager
+
 - name: Prereq | Start NetworkManager
   ansible.builtin.service:
     name: NetworkManager
@@ -36,24 +44,5 @@
     state: started
   become: true
 
-- name: Prereq | Start Systemd Resolved service
-  ansible.builtin.service:
-    name: systemd-resolved
-    enabled: True
-    state: started
-  become: true
-
-- name: Prereq | Check if the system already resolves through systemd-resolved
-  ansible.builtin.stat:
-    path: /etc/resolv.conf
-  register: prereq_resolv_conf
-
-# Only reload NetworkManager when it does not rely on systemd-resolved yet, so re-runs are no-ops
-- name: Prereq | reload NetworkManager to have it rely on systemd-resolved
-  ansible.builtin.command:
-    cmd: "nmcli general reload"
-  become: true
-  changed_when: true
-  when: >-
-    not (prereq_resolv_conf.stat.exists and prereq_resolv_conf.stat.islnk
-         and (prereq_resolv_conf.stat.lnk_target | default('')).endswith('/run/systemd/resolve/stub-resolv.conf'))
+- name: Prereq | Flush deferred NetworkManager reload when systemd-resolved started
+  ansible.builtin.meta: flush_handlers
