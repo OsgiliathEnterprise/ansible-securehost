@@ -46,20 +46,33 @@
 
 - name: Facts | Set facts
   ansible.builtin.set_fact:
+    securehost_company_domain: "{{ company_domain | trim | lower | regex_replace('\\.$', '') }}"
     securehost_currenthost_ip: >-
-      {{ current_host_facts.ansible_facts['ansible_' ~ (preferred_nic | replace('-', '_'))].ipv4.address
-         if preferred_nic is defined and current_host_facts.ansible_facts['ansible_' ~ (preferred_nic | replace('-', '_'))] is defined
-         else current_host_facts.ansible_facts.ansible_default_ipv4.address | default(current_host_facts.ansible_facts.ansible_all_ipv4_addresses[0]) }}
-    securehost_currenthost_hostname: "{{ hostname | default(securehost_current_hostname.stdout if securehost_current_hostname.stdout.endswith(company_domain) else idm_client_default_domain_prefix + '.' + company_domain) }}"
+      {{ (current_host_facts.ansible_facts['ansible_' ~ (preferred_nic | replace('-', '_'))].ipv4.address
+          if preferred_nic is defined and current_host_facts.ansible_facts['ansible_' ~ (preferred_nic | replace('-', '_'))] is defined
+          else current_host_facts.ansible_facts.ansible_default_ipv4.address | default(current_host_facts.ansible_facts.ansible_all_ipv4_addresses[0]))
+         | trim }}
+    securehost_currenthost_hostname: >-
+      {{ (hostname | default(securehost_current_hostname.stdout if securehost_current_hostname.stdout.endswith(company_domain) else idm_client_default_domain_prefix + '.' + company_domain))
+         | trim | lower | regex_replace('\.$', '') }}
     securehost_idm_ip: >-
-      {{ ipamasterssetup.ansible_facts['ansible_' ~ (idm_preferred_nic | replace('-', '_'))].ipv4.address
-         if idm_preferred_nic is defined and ipamasterssetup.ansible_facts['ansible_' ~ (idm_preferred_nic | replace('-', '_'))] is defined
-         else ipamasterssetup.ansible_facts.ansible_default_ipv4.address | default(ipamasterssetup.ansible_facts.ansible_all_ipv4_addresses[0]) }}
+      {{ (ipamasterssetup.ansible_facts['ansible_' ~ (idm_preferred_nic | replace('-', '_'))].ipv4.address
+          if idm_preferred_nic is defined and ipamasterssetup.ansible_facts['ansible_' ~ (idm_preferred_nic | replace('-', '_'))] is defined
+          else ipamasterssetup.ansible_facts.ansible_default_ipv4.address | default(ipamasterssetup.ansible_facts.ansible_all_ipv4_addresses[0]))
+         | trim }}
     # Do not use this one: on some ansible versions idm_preferred_nic won't be resolved securehost_idm_ip: "{{ ipamasterssetup.ansible_facts['ansible_' + idm_preferred_nic | replace('-', '_')].ipv4.address if idm_preferred_nic is defined else ipamasterssetup.ansible_facts.ansible_default_ipv4.address | default(ipamasterssetup.ansible_facts.ansible_all_ipv4_addresses[0]) }}"
     securehost_idm_hostname: "{{ [securehost_idm_current_hostname.stdout if securehost_idm_current_hostname.stdout is defined else (hostvars[groups[idm_group][0]].hostname | default(idm_server_default_domain_prefix + '.' + company_domain))] | flatten }}"
 
 # Separate tasks: a set_fact value cannot reference a sibling key of the same
 # task (all values template against pre-task vars).
+- name: Facts | Set canonical host short-name and DNS zone facts
+  # DNS zone names passed to FreeIPA (ipa dnsrecord-show / ipadnsrecord) carry a
+  # trailing dot (canonical FQDN zone spelling; see freeipa/ansible-freeipa#1150).
+  ansible.builtin.set_fact:
+    securehost_currenthost_short_hostname: >-
+      {{ securehost_currenthost_hostname
+         | regex_replace('\.' ~ (securehost_company_domain | regex_escape) ~ '$', '') }}
+    securehost_dns_zone_name: "{{ securehost_company_domain }}."
 - name: Facts | Set scratch Kerberos credential cache directory fact
   # Directory on the idm host holding the per-purpose scratch caches,
   # consumed via environment: KRB5CCNAME by the ipa queries in
