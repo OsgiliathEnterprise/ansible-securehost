@@ -1,6 +1,10 @@
 ---
 collections:
-  - name: freeipa.ansible_freeipa
-  - name: ansible.posix
-  - name: ansible.utils
-  - name: community.general
+  - name: git+https://github.com/freeipa/ansible-freeipa.git
+    version: v1.18.0
+  - name: git+https://github.com/ansible-collections/ansible.posix.git
+    version: 2.2.2
+  - name: git+https://github.com/ansible-collections/ansible.utils.git
+    version: v6.1.1
+  - name: git+https://github.com/ansible-collections/community.general.git
+    version: 14.1.0
