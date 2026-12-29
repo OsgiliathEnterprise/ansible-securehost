@@ -1,4 +1,12 @@
-testinfra_hosts = ["client.osgiliath.test"]
+import os
+import testinfra.utils.ansible_runner
+
+DOMAIN = os.environ.get("MOLECULE_DOMAIN", "sechost.test")
+REALM = DOMAIN.upper()
+
+testinfra_hosts = testinfra.utils.ansible_runner.AnsibleRunner(
+    os.environ["MOLECULE_INVENTORY_FILE"]
+).get_hosts("ipaclients")
 
 
 def test_kerberos_kinit_succeeds(host):
@@ -16,7 +24,7 @@ def test_kerberos_ticket_valid(host):
     with host.sudo():
         cmd = host.run(command)
     assert cmd.rc == 0
-    assert 'OSGILIATH.TEST' in cmd.stdout
+    assert REALM in cmd.stdout
 
 
 def test_client_keytab_present(host):
@@ -27,8 +35,8 @@ def test_client_keytab_present(host):
 
 
 def test_krb5_conf_has_realm(host):
-    command = """test -e /etc/krb5.conf && \
-    grep -c 'OSGILIATH.TEST' /etc/krb5.conf"""
+    command = f"""test -e /etc/krb5.conf && \
+    grep -c '{REALM}' /etc/krb5.conf"""
     with host.sudo():
         cmd = host.run(command)
     assert cmd.rc == 0

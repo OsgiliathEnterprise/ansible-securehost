@@ -4,7 +4,7 @@
   vars:
     standalone_role: False
     secure_logs: False
-    company_domain: osgiliath.test
+    company_domain: "{{ lookup('env', 'MOLECULE_DOMAIN') | default('sechost.test', true) }}"
     idm_preferred_nic: "enp0s5"
     preferred_nic: "enp0s5"
   roles:

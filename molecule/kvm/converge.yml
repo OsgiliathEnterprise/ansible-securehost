@@ -6,6 +6,6 @@
     secure_logs: False
     idm_preferred_nic: "ens5"
     preferred_nic: "ens5"
-    company_domain: osgiliath.test
+    company_domain: "{{ lookup('env', 'MOLECULE_DOMAIN') | default('sechost.test', true) }}"
   roles:
     - role: tcharl.ansible_securehost

@@ -1,10 +1,17 @@
+import os
+import testinfra.utils.ansible_runner
 import re
 
-testinfra_hosts = ["client.osgiliath.test"]
+DOMAIN = os.environ.get("MOLECULE_DOMAIN", "sechost.test")
+
+
+testinfra_hosts = testinfra.utils.ansible_runner.AnsibleRunner(
+    os.environ["MOLECULE_INVENTORY_FILE"]
+).get_hosts("ipaclients")
 
 
 def test_etc_hosts_has_idm_entry(host):
-    command = """grep -c 'idm.osgiliath.test' /etc/hosts"""
+    command = f"""grep -c 'idm.{DOMAIN}' /etc/hosts"""
     with host.sudo():
         cmd = host.run(command)
     assert cmd.rc == 0
@@ -20,9 +27,9 @@ def test_dns_delegated_to_resolved(host):
 
 def _idm_ip_from_hosts(hosts):
     for ln in hosts.splitlines():
-        if 'idm.osgiliath.test' in ln and not ln.lstrip().startswith('#'):
+        if f'idm.{DOMAIN}' in ln and not ln.lstrip().startswith('#'):
             return ln.split()[0]
-    raise AssertionError('no idm.osgiliath.test entry in /etc/hosts')
+    raise AssertionError(f'no idm.{DOMAIN} entry in /etc/hosts')
 
 
 def test_resolved_head_conf_public_fallback_only(host):
@@ -77,7 +84,7 @@ def test_link_binds_private_zones_to_idm(host):
     dns = vals[0].replace(';', ' ').replace(',', ' ').split()
     assert dns == [idm_ip], (vals, idm_ip)
     search = vals[1].replace(';', ' ').replace(',', ' ').split()
-    assert '~osgiliath.test' in search, vals
+    assert f'~{DOMAIN}' in search, vals
     assert any(d.startswith('~') and d.endswith('.in-addr.arpa')
                for d in search), vals
     assert vals[2] == 'yes', vals
