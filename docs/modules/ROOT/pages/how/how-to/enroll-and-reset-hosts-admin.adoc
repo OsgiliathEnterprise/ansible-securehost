@@ -1,0 +1,92 @@
+= Enroll, Tune Scoped DNS & Reset FreeIPA Client Hosts
+:page-persona: admin
+:description: Operator runbook to enroll fleet hosts with tcharl.ansible_securehost, verify /etc/pki/ca-trust/source/anchors/ipa-ca.pem, tune route-only systemd-resolved DNS, and reset IPA clients.
+:keywords: enroll freeipa client ansible, ipa-ca.pem ca trust, securehost_dns_per_link, osgiliath-unsubscribe-clients.yml reset_ipa, ipa_client_force, tcharl.ansible_securehost
+
+[.lead]
+This operator guide shows how to enroll fleet machines into FreeIPA, tune per-link `systemd-resolved` DNS scoping, force-repair drifted clients, and cleanly unsubscribe or reset IPA clients using `osgiliath-unsubscribe-clients.yml`.
+
+== Prerequisites
+
+include::partial$freeipa-kerberos-prerequisites.adoc[]
+* Ansible Vault password file (`ansible/.vault_pass.txt`) is available on your control workstation.
+
+== Steps
+
+=== 1. Enroll Fleet Hosts & Install the FreeIPA OS CA Anchor
+
+Ensure every client host is listed under `[ipaclients:children]` in `ansible/inventories/configure-vms/hosts`, then converge `osgiliath-configure.yml` from `ansible/`:
+
+[source,bash]
+----
+ansible-playbook -i inventories/configure-vms osgiliath-configure.yml --vault-password-file .vault_pass.txt -K
+----
+
+During this play, `tcharl.ansible_securehost` enrolls each host into FreeIPA, installs the realm CA certificate into `/etc/pki/ca-trust/source/anchors/ipa-ca.pem`, executes `update-ca-trust`, and binds the NIC's NetworkManager connection route-only to `idm`.
+
+[TIP]
+====
+Normal converges skip `ipaclient` force/repair flags (`ipa_client_force: false`, `ipa_client_allow_repair: false`) to stay idempotent. If a single host's keytab or SSSD configuration has drifted, trigger an in-place repair explicitly:
+
+[source,bash]
+----
+ansible-playbook -i inventories/configure-vms osgiliath-configure.yml \
+  --limit <target-host> \
+  -e ipa_client_force=true -e ipa_client_allow_repair=true \
+  --vault-password-file .vault_pass.txt -K
+----
+====
+
+=== 2. Tune Client `systemd-resolved` Escape Hatches (Optional)
+
+Auto-discovery works out of the box for standard NetworkManager links and `/24` subnets. Override the following `securehost_dns_*` variables in `group_vars` or `host_vars` only when your network topology requires it:
+
+[cols="2,3",options="header"]
+|===
+|Variable (on clients) |Effect
+
+|`securehost_dns_per_link: false`
+|Skip the NetworkManager NIC binding entirely (for example on links managed by `systemd-networkd`); the fallback-only `/etc/systemd/resolved.conf.d/head.conf` drop-in still converges.
+
+|`securehost_dns_connection`
+|Pin a specific NetworkManager connection profile name instead of auto-detecting the active profile on the exposed NIC.
+
+|`securehost_dns_extra_domains`
+|Additional private zones bound route-only (`~`) to `idm` on the link, on top of `company_domain` and the reverse zone (for example the Kubernetes service CIDR reverse zone).
+
+|`securehost_dns_fallback`
+|Override the public fallback resolver list contributed to the global `systemd-resolved` pool (default `[8.8.8.8]`).
+
+|`securehost_idm_dns_cidr`
+|Octet-aligned CIDR prefix used to compute the `~.in-addr.arpa` reverse zone routing (defaults to the `/24` containing `securehost_idm_ip`; keep aligned with `nameserver_reverse_zone_prefix` in xref:nameserver::index.adoc[`tcharl.ansible_nameserver`]).
+
+|`securehost_firewalld_zone`
+|Explicitly pin `connection.zone` on the bound NetworkManager profile when overriding dynamic zone derivation.
+|===
+
+=== 3. Unsubscribe or Reset IPA Clients (`osgiliath-unsubscribe-clients.yml`)
+
+Before migrating hosts to a freshly rebuilt `idm` server or decommissioning realm membership, run the dedicated reset playbook (`reset_ipa: true`, `state: absent`) from `ansible/`:
+
+[source,bash]
+----
+# Reset all ipaclients (or add --limit <host> to reset one machine)
+ansible-playbook -i inventories/configure-vms osgiliath-unsubscribe-clients.yml \
+  --vault-password-file .vault_pass.txt -K
+----
+
+When `reset_ipa: true` is set, `tasks/freeipa-client-delete.yml` unconfigures `freeipa.ansible_freeipa.ipaclient` (`state: absent`), runs `ipa-client-install --uninstall`, recreates a clean `/etc/ipa` directory, removes `freeipa-client`, `/var/lib/certmonger`, `/etc/certmonger`, and `/etc/idmapd.conf.ipabkp`, and reinstalls `krb5-libs`.
+
+For stubborn legacy hosts after a full IDM server reinstall, see the deep-clean runbook in xref:freeipa-server::how/how-to/repair-idm-installation-admin.adoc[Repair IDM Client Cleanup and Rejoin].
+
+== Verification
+
+From any converged client, verify that the FreeIPA CA anchor is present in the OS trust store:
+
+[source,bash]
+----
+ls -l /etc/pki/ca-trust/source/anchors/ipa-ca.pem
+trust list | grep -i -A2 "Certificate Authority"
+----
+
+For end-user route-only DNS verification, see xref:how/how-to/verify-route-only-dns-user.adoc[Verify Route-Only DNS on an Enrolled Client].

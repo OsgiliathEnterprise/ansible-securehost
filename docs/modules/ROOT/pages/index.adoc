@@ -1,0 +1,34 @@
+= FreeIPA Host Enrollment (`tcharl.ansible_securehost`)
+:description: Enrolls Osgiliath fleet machines into FreeIPA (SSSD, Kerberos keytabs), installs the FreeIPA CA anchor into the OS trust store, and scopes systemd-resolved per-link to idm.
+:keywords: freeipa client ansible, sssd kerberos enrollment, ipa-ca.pem update-ca-trust, systemd-resolved route-only dns, osgiliath-unsubscribe-clients, tcharl.ansible_securehost
+
+[.lead]
+include::partial$pitch.adoc[]
+
+== Why — Value & Lifecycle Position
+
+* **Turns isolated Linux boxes into zero-trust realm members (`Step 2.4`):** Once xref:freeipa-server::index.adoc[FreeIPA Identity Server] (`2.2`) and xref:users::index.adoc[Directory Users & Groups] (`2.3`) are online, `tcharl.ansible_securehost` joins every bare-metal host, guest VM, and edge SBC (`ipaclients`) to the domain so operators authenticate with `su`, `sudo`, SSH keys, and `kinit`, while workloads automatically trust FreeIPA-signed TLS certificates.
+* **Prevents DHCP DNS hijacking without breaking public lookups:** Routes only `~<company_domain>` and private `.in-addr.arpa` zones to `idm` on the host's NetworkManager link while keeping public Internet resolution on a clean global fallback (`8.8.8.8`).
+* Rationale: xref:why/explanation/domain-enrollment-and-route-only-dns.adoc[Why Fleet Realm Enrollment Combines SSSD, OS CA Trust & Route-Only DNS].
+
+== What — Illustrated Architecture
+
+image::architecture.svg[tcharl.ansible_securehost FreeIPA enrollment, OS CA trust installation, and per-link systemd-resolved pipeline]
+
+`tcharl.ansible_securehost` seeds `/etc/hosts`, trusts the `idm` IP in `firewalld`, converges `freeipa.ansible_freeipa.ipaclient`, fetches the valid FreeIPA root CA via a delegated scratch Kerberos credential cache on `idm` into `/etc/pki/ca-trust/source/anchors/ipa-ca.pem`, and applies live per-link `systemd-resolved` routing via `nmcli device reapply`. See xref:what/explanation/client-enrollment-ca-and-resolved-architecture.adoc[Client Enrollment, CA Anchor & Scoped Resolver Architecture].
+
+== How — Quick Usage & Guides
+
+[source,bash]
+----
+# End-user authentication & elevation on any enrolled host
+su - <ipa-user>
+kinit <ipa-user>
+sudo -i
+----
+
+* End-user guide (`su`, `kinit`, `sudo`, SSH keys): xref:how/how-to/authenticate-and-elevate-privileges-user.adoc[Authenticate and elevate privileges with FreeIPA]
+* End-user DNS verification (`resolvectl`, `dig`): xref:how/how-to/verify-route-only-dns-user.adoc[Verify route-only DNS on an enrolled client]
+* Operator guide (enrollment, CA trust, DNS tuning, `osgiliath-unsubscribe-clients.yml`): xref:how/how-to/enroll-and-reset-hosts-admin.adoc[Enroll, tune, and reset FreeIPA client hosts]
+* Variables: xref:how/reference/role-variables.adoc[Role variables reference]
+* Full index: xref:toc.adoc[Fragment Table of Contents]

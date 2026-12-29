@@ -1,0 +1,12 @@
+= Why Fleet Realm Enrollment Combines SSSD, OS CA Trust & Route-Only DNS
+:description: Why tcharl.ansible_securehost unifies FreeIPA client enrollment, OS-wide CA trust installation, and per-link route-only systemd-resolved scoping on every fleet node.
+:keywords: freeipa client enrollment rationale, ipa-ca.pem trust store, route-only dns systemd-resolved, dhcp dns hijack prevention, tcharl.ansible_securehost
+
+[.lead]
+Running `ipa-client-install` alone is not enough for a production self-hosted cluster: container runtimes, `curl`, `kubelet`, and `cert-manager` read the OS system CA bundle rather than `/etc/ipa/ca.crt`, and default DHCP client behavior lets router resolvers hijack internal Kerberos and realm lookups. `tcharl.ansible_securehost` closes both gaps in one idempotent converge.
+
+== Three Guarantees Delivered on Every Fleet Host
+
+1. **Unified SSSD & Kerberos host identity:** Every machine in `ipaclients` (hypervisor `host`, edge nodes `rpi1`/`rpi2`/`rpi3`, Kubernetes `master` and `node*`) receives `/etc/krb5.keytab` and SSSD NSS/PAM/sudo/SSH integration. Operators declared in xref:users::index.adoc[`tcharl.ansible_users`] gain seamless `su`, `sudo`, SSH key login, and Kerberos SSO (`sec=krb5p` NFSv4 mounts) everywhere.
+2. **OS-wide PKI trust (`/etc/pki/ca-trust/source/anchors/ipa-ca.pem`):** Downstream components — `containerd` pulling over TLS, `cert-manager` validating FreeIPA ACME endpoints, `nginx-proxy` verifying upstream Cockpit/Kubernetes HTTPS backends, and Ceph RGW clients — rely on `/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem`. Anchoring `ipa-ca.pem` and running `update-ca-trust` makes every internal FreeIPA-issued certificate trusted natively by the OS.
+3. **Scoped route-only DNS (`~<realm>`) immune to DHCP pollution:** `systemd-resolved`'s global `[Resolve]` pool cannot scope a domain to a single DNS server — global servers are queried in parallel, and a public resolver's `NXDOMAIN` for an internal domain wins and is negative-cached. Binding `~<company_domain>` and its reverse `.in-addr.arpa` zone exclusively to `idm` on the host's NetworkManager link ensures internal queries *only* ever go to `idm`, while public queries *only* ever hit the global fallback (`8.8.8.8`).

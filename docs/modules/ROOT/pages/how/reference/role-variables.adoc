@@ -1,0 +1,33 @@
+= Role Variables Reference (`tcharl.ansible_securehost`)
+:description: Default configuration variables for tcharl.ansible_securehost extracted from defaults/main.yml.
+
+[.lead]
+Default variables defined in `ansible/roles/tcharl.ansible_securehost/defaults/main.yml`, alongside the runtime `reset_ipa: true` flag used by `ansible/osgiliath-unsubscribe-clients.yml`.
+
+// BEGIN AUTO-GENERATED: variables:tcharl.ansible_securehost -- do not edit between markers
+[cols="2,2,3",options="header"]
+|===
+|Variable |Default |Comment
+
+|`company_domain` |`"osgiliath.test"` |That server's hostname will be ipa."{{ company_domain }}"
+|`company_realm_password` |`'123ADMin'` |-
+|`company_ad_password` |`'123ADmPass'` |-
+|`company_realm_principal` |`'admin'` |cannot be modified
+|`idm_server_default_domain_prefix` |`'idm'` |-
+|`firewall_trusted_zone` |`"trusted"` |-
+|`secure_logs` |`True` |Free IPA client defaults
+|`idm_client_default_domain_prefix` |`'client'` |-
+|`standalone_role` |`True` |idm_preferred_nic: 'eth0' from ansible_routing
+|`securehost_ipaclient_no_ntp` |`false` |Preserve host time sync (e.g. systemd-timesyncd) instead of rolling back to chronyd
+|`securehost_manage_ntp` |`true` |-
+|`reset_ipa_client` |`false` |-
+|`ipa_client_force` |`false` |Disable force/repair on normal converges so healthy clients are skipped (idempotent). Override explicitly (e.g. -e ipa_client_force=true -e ipa_client_allow_repair=true) when drift is detected.
+|`ipa_client_allow_repair` |`false` |-
+|`securehost_idm_dns_cidr` |`"{{ securehost_idm_ip \| ansible.utils.ipsubnet(24) }}"` |Private network whose reverse zone must resolve via local bind instead of the public fallback. Defaults to the /24 containing securehost_idm_ip; override per scenario for other subnets (octet-aligned prefixes). Align it with ansible nameserver_reverse_zone_prefix.
+|`securehost_dns_fallback` |`- 8.8.8.8` |Public fallback resolver(s) contributed by /etc/systemd/resolved.conf.d/head.conf. The private namespaces are never routed here — they are bound to the IDM server on the NM link (dns.yml).
+|`securehost_dns_per_link` |`true` |Manage the per-link binding (ipv4.dns / route-only dns-search / ignore-auto-dns) on the NetworkManager connection. Set false only when the link is managed elsewhere (e.g. systemd-networkd); the fallback-only drop-in still converges.
+|`securehost_dns_connection` |`''` |NetworkManager connection profile holding the binding. Empty = auto: the connection attached to the client's exposed NIC. Override only for exotic setups (e.g. several profiles per device).
+|`securehost_dns_extra_domains` |`[]` |Additional private zones bound to the IDM server on top of company_domain + the reverse zone derived from securehost_idm_dns_cidr (bare zone names, "~" route-only scope is added). Mirrors freeipa_server_dns_extra_domains.
+|`securehost_firewalld_zone` |`''` |Firewalld zone decision for the bound connection (openspec scope-private-dns-to-idm D5). Empty (default) derives and pins the live zone only when it differs from firewalld's default zone; set explicitly to force a zone.
+|===
+// END AUTO-GENERATED

@@ -1,0 +1,59 @@
+= Client Enrollment, CA Anchor & Scoped `systemd-resolved` Architecture
+:description: How tcharl.ansible_securehost enrolls IPA clients, delegates scratch-cache CA retrieval, anchors ipa-ca.pem, and binds route-only DNS per-link via NetworkManager.
+:keywords: freeipa.ansible_freeipa.ipaclient, ipa-ca.pem update-ca-trust, systemd-resolved per-link route-only, networkmanager ignore-auto-dns, nmcli device reapply, tcharl.ansible_securehost
+
+[.lead]
+Every machine on the platform resolves internal names through one authoritative server — `idm` — and public names through a single global fallback, while authenticating users and TLS peers against FreeIPA. `tcharl.ansible_securehost` enforces this client-side contract convergently and idempotently across `ipaclients`.
+
+image::architecture.svg[tcharl.ansible_securehost client enrollment, CA anchor, and scoped DNS architecture]
+
+== Enrollment & Delegated CA Trust Pipeline (`tasks/freeipa-client.yml`)
+
+1. **Bootstrap resolution & firewall trust:**
+   * Appends the `idm` IP and FQDN to `/etc/hosts` via `tcharl.etchost_append` so initial realm discovery succeeds before DNS is bound.
+   * Whitelists `securehost_idm_ip` in the `trusted` `firewalld` zone via xref:routing::index.adoc[`tcharl.ansible_routing`].
+2. **Idempotent `ipaclient` enrollment:**
+   * Invokes `freeipa.ansible_freeipa.ipaclient` against `securehost_idm_hostname` with `ipa_client_force: false` and `ipa_client_allow_repair: false` so healthy enrolled clients are skipped cleanly on re-converge.
+   * Re-asserts the canonical client FQDN via xref:hostname::index.adoc[`tcharl.ansible_hostname`] (`hostname_reboot: false`).
+3. **Delegated scratch Kerberos ccache & CA trust installation:**
+   * Mints an isolated per-host admin ticket (`/tmp/securehost/<inventory_hostname>-ca-cert.ccache`) *on the `idm` server* via `community.general.krb_ticket` (`KRB5CCNAME`) — the realm admin password never flows to client shells, and parallel client converges never clobber one another's cache.
+   * Reconciles the `ipahost` object and forward DNS A record on `idm` only if missing or drifted.
+   * Queries `ipa cert-find --status=VALID --subject="Certificate Authority"` and `ipa cert-show` on `idm`, writes the PEM certificate to `/etc/pki/ca-trust/source/anchors/ipa-ca.pem` on the client, and notifies `update-ca-trust`.
+
+== Internal DNS: Who Resolves What
+
+The private realm zone is *routed*, not globally preferred: a client asks `idm` only for the names `idm` actually owns, so a DHCP-provided resolver can never hijack realm discovery, Kerberos lookups, or service FQDNs.
+
+[cols="2,2,3",options="header"]
+|===
+|Lookup |Answered by |Why it lands there
+
+|`*.<internal realm zone>` (e.g. `idm.internal.osgiliath.net`), plus its reverse zone
+|`idm` (IPA DNS / BIND instance, deployed by xref:freeipa-server::index.adoc[`tcharl.freeipa_server`])
+|The zone is authoritative on `idm`; clients bind it *route-only* (`~`) to their NIC, so only these names are sent to `idm`.
+
+|Public Internet names (`example.com`, …)
+|Global fallback resolver (default `8.8.8.8`)
+|Contributed by `/etc/systemd/resolved.conf.d/head.conf` to the global pool — never to the bound link, so the public resolver never sees internal names.
+
+|Host A / PTR records inside the realm
+|`idm`, kept current by xref:nameserver::index.adoc[`tcharl.ansible_nameserver`]
+|Every host registers its forward (A) and reverse (PTR) record at converge time — no manual `/etc/hosts` maintenance.
+|===
+
+== Client-Side `systemd-resolved` Contract (`tasks/dns.yml`)
+
+Executed *after* `ipa-client-install` (which otherwise rewrites link DNS state), `tasks/dns.yml` converges three cooperating pieces:
+
+1. **Global drop-in (`/etc/systemd/resolved.conf.d/head.conf`):** Contributes only `DNS=<securehost_dns_fallback>` (default `8.8.8.8`) to the global pool, with *no* `Domains=` line, and flushes `Restart systemd-resolved` immediately before touching the link.
+2. **NetworkManager connection profile:** Discovers the active connection on the exposed NIC (`nmcli -g GENERAL.CONNECTION device show`) and sets:
+   * `ipv4.dns` = `securehost_idm_ip`
+   * `ipv4.ignore-auto-dns` = `yes` and `ipv6.ignore-auto-dns` = `yes` (DHCPv4/DHCPv6 can no longer inject competing resolvers)
+   * `ipv4.dns-search` = route-only `~<company_domain>` and `~<reverse_zone>`, extended with `securehost_dns_extra_domains` (for example the Kubernetes service CIDR reverse zone)
+   * **Smart `firewalld` zone pin (`securehost_firewalld_zone`):** Inspects active `firewalld` zones via `ansible.posix.firewalld_info` and pins `connection.zone` on the NM profile *only* when an explicit override is set or the live interface zone differs from `firewalld`'s default zone (preserving custom zones set by xref:routing::index.adoc[`tcharl.ansible_routing`] across NM re-activations without freezing default-zone hosts).
+3. **Zero-drop live activation (`nmcli device reapply`):** When the stored profile changes, the `Activate managed NetworkManager connection` handler runs `nmcli device reapply <nic> || nmcli con up "<conn>"`. Because a plain `nmcli con up` on an already-active connection is a no-op, `device reapply` is required to push the new resolver binding into the running daemon immediately without dropping the active SSH control session.
+
+[NOTE]
+====
+Nothing here needs hardware-specific input. The NIC and connection name are discovered at converge time, so the same inventory runs across different NIC names (`enp0s5`, `ens3`, `end0`, `bridge_enp5s0`), subnets, and hypervisors without operator-provided DNS facts.
+====

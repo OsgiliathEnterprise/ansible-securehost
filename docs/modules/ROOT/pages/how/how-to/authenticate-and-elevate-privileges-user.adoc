@@ -1,0 +1,97 @@
+= Authenticate & Elevate Privileges with FreeIPA
+:page-persona: user
+:description: How to su to a FreeIPA user, obtain Kerberos tickets with kinit, elevate privileges with sudo via wheel, and use direct SSH login with a registered public key.
+:keywords: freeipa su, freeipa sudo wheel, kerberos kinit klist, freeipa ssh public key, sssd authentication, tcharl.ansible_securehost
+
+[.lead]
+This guide shows how to connect to an enrolled platform host, switch to your FreeIPA user with `su`, obtain a Kerberos ticket with `kinit`, elevate privileges with `sudo`, and use direct SSH login with a registered FreeIPA public key.
+
+For background on how FreeIPA centralizes users, groups, and Kerberos across the platform, see xref:freeipa-server::why/explanation/centralized-identity-and-pki.adoc[Centralizing Authentication, Authorization & PKI with FreeIPA] and xref:platform::what/explanation/reference-topology-and-roles.adoc[Reference Topology & Role Value Map].
+
+== Prerequisites
+
+include::partial$freeipa-kerberos-prerequisites.adoc[]
+* Your user account exists in FreeIPA (declared in `ipa_users_user_list` in `ansible/inventories/configure-vms/group_vars/ipaservers/vars.yml` and applied by xref:users::index.adoc[`tcharl.ansible_users`]).
+
+== Steps
+
+=== 1. Switch to Your FreeIPA User with `su`
+
+If you initially connected to a machine using a local bootstrap account (for example `<local-user>` on `host`), switch into your FreeIPA user session:
+
+[source,bash]
+----
+su - <ipa-user>
+----
+
+Enter your FreeIPA password when prompted.
+
+[TIP]
+====
+On your very first login (or after `passwordexpiration` has passed), FreeIPA forces a password change. Follow the interactive prompt to set your new password, then re-run `su - <ipa-user>`.
+====
+
+=== 2. Obtain a Kerberos Ticket (`kinit`)
+
+Many platform services — including Kerberos-protected NFSv4 mounts (`sec=krb5p`), `ipa` CLI commands, and Kerberos SSO over SSH — require an active Kerberos Ticket Granting Ticket (TGT).
+
+1. Request a ticket for your FreeIPA user:
++
+[source,bash]
+----
+kinit <ipa-user>
+----
+2. Inspect your active ticket:
++
+[source,bash]
+----
+klist
+----
++
+You should see a valid `krbtgt/INTERNAL.OSGILIATH.NET@INTERNAL.OSGILIATH.NET` principal with a future expiration timestamp.
+
+=== 3. Elevate Privileges with `sudo`
+
+Platform operators declared in `ipa_users_user_list` with membership in the `wheel` group (alongside `docker` and `libvirt` where needed) can run administrative commands via `sudo`:
+
+[source,bash]
+----
+sudo -l
+sudo systemctl status sssd
+----
+
+To open an interactive root shell from your FreeIPA user session:
+
+[source,bash]
+----
+sudo -i
+----
+
+[NOTE]
+====
+If `sudo` reports that `<ipa-user>` is not in the sudoers file, run `id <ipa-user>` and look for `wheel`. If missing, an administrator can correct group membership using xref:users::how/how-to/manage-users-groups-and-ssh-keys-admin.adoc[Manage FreeIPA Users, Groups & SSH Keys].
+====
+
+=== 4. Use Direct SSH Login with Your FreeIPA Account (Optional)
+
+Because xref:fail2ban::index.adoc[`tcharl.fail2ban`] disables SSH password authentication, direct login requires an SSH public key already attached to your FreeIPA user. An administrator can attach it using xref:users::how/how-to/manage-users-groups-and-ssh-keys-admin.adoc[Step 3: Attach an SSH Public Key for Direct Fleet Login].
+
+Once registered, SSSD exposes your key to `sshd` on every enrolled machine in the domain:
+
+[source,bash]
+----
+ssh <ipa-user>@node1.internal.osgiliath.net
+----
+
+== Verification
+
+Run the following checks on any enrolled host:
+
+[source,bash]
+----
+id <ipa-user>          # shows FreeIPA UID/GID and groups (e.g. wheel, docker, libvirt)
+klist                  # shows a valid Kerberos TGT
+sudo whoami            # outputs: root
+----
+
+If an expired Kerberos keytab breaks NFS access on a host, see xref:nfs-client::how/how-to/renew-nfs-tickets-admin.adoc[Renew Expired NFS Kerberos Tickets].

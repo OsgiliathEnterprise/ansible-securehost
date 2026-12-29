@@ -1,0 +1,16 @@
+1. Inspect the link-specific and global resolver configuration:
++
+[source,bash]
+----
+resolvectl status          # link section: DNS shows the idm address,
+                           # Domains shows the ~realm ~reverse route-only set
+resolvectl dns             # global pool: only the public fallback, no idm
+resolvectl domain          # global: no route-only private domains here
+----
+2. Resolve an internal realm name through `idm`:
++
+[source,bash]
+----
+dig +short idm.<internal realm zone>   # answered by idm, not the fallback
+dig +short "idm.$(hostname -d)"       # use the canonical host domain instead
+----

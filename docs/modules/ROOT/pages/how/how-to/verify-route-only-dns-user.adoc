@@ -1,0 +1,31 @@
+= Verify Route-Only DNS on an Enrolled Client
+:page-persona: user
+:description: How to verify per-link route-only DNS and public fallback resolution on a FreeIPA-enrolled client with resolvectl and dig.
+:keywords: verify freeipa dns, resolvectl status, resolvectl dns, dig freeipa, route-only dns, tcharl.ansible_securehost
+
+[.lead]
+From any converged client, verify that internal realm names go only to `idm` while public names use the global fallback resolver.
+
+== Prerequisites
+
+* The host has converged through xref:index.adoc[`tcharl.ansible_securehost`] and is reachable over SSH.
+* The host uses `systemd-resolved`, and `dig` is installed.
+
+== Steps
+
+include::partial$route-only-dns-verification.adoc[]
+
+== Verification
+
+Confirm that:
+
+* The link section shows the `idm` address and the route-only realm and reverse domains.
+* The global pool contains only the public fallback, with no `idm` address or private route-only domains.
+* The internal `dig` query returns an answer from `idm`, never from the public fallback.
+
+[TIP]
+====
+If the link section still shows a DHCP-provided resolver, re-converge `tcharl.ansible_securehost`. The binding is content-gated, and the activation handler runs `nmcli device reapply` only when the stored profile changes.
+====
+
+For server-side DNS tuning and enrollment configuration, see xref:how/how-to/enroll-and-reset-hosts-admin.adoc[Enroll, Tune Scoped DNS & Reset FreeIPA Client Hosts].

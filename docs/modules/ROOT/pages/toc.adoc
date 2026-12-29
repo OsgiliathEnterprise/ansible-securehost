@@ -1,0 +1,20 @@
+= Table of Contents — FreeIPA Host Enrollment
+:description: Complete Diataxis index for the tcharl.ansible_securehost Antora documentation fragment.
+
+[.lead]
+Browse all documentation articles for `tcharl.ansible_securehost` organized by **Why**, **What**, and **How**.
+
+== Why — Value & Rationale
+
+* **Explanation:** xref:why/explanation/domain-enrollment-and-route-only-dns.adoc[Why Fleet Realm Enrollment Combines SSSD, OS CA Trust & Route-Only DNS]
+
+== What — Architecture
+
+* **Explanation:** xref:what/explanation/client-enrollment-ca-and-resolved-architecture.adoc[Client Enrollment, CA Anchor & Scoped `systemd-resolved` Architecture]
+
+== How — Operations & Reference
+
+* **How-To Guide (User):** xref:how/how-to/authenticate-and-elevate-privileges-user.adoc[Authenticate & Elevate Privileges with FreeIPA (`su`, `kinit`, `sudo`, SSH Keys)]
+* **How-To Guide (User):** xref:how/how-to/verify-route-only-dns-user.adoc[Verify Route-Only DNS on an Enrolled Client]
+* **How-To Guide (Admin):** xref:how/how-to/enroll-and-reset-hosts-admin.adoc[Enroll, Tune Scoped DNS & Reset FreeIPA Client Hosts]
+* **Reference:** xref:how/reference/role-variables.adoc[Role Variables Reference]

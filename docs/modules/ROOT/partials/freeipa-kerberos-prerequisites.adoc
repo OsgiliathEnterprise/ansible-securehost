@@ -1,0 +1,3 @@
+* The FreeIPA Identity Manager (`idm` in `ipaservers`) is deployed via xref:freeipa-server::index.adoc[`tcharl.freeipa_server`] and reachable on the internal network.
+* Target machines belong to `ipaclients` (or `ipaservers`) in `ansible/inventories/configure-vms/hosts` with canonical FQDNs set by xref:hostname::index.adoc[`tcharl.ansible_hostname`].
+* You hold SSH key access (`~/.ssh/id_osgiliath`) to the host — either through the Phase-1 local bootstrap user (`<local-user>`) or an SSH public key attached to your FreeIPA user (`<ipa-user>`) — because xref:fail2ban::index.adoc[`tcharl.fail2ban`] enforces `PasswordAuthentication no`.

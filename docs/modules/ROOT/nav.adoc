@@ -1,0 +1,11 @@
+* xref:index.adoc[Overview (Why · What · How)]
+* xref:toc.adoc[Table of Contents]
+* Why
+** xref:why/explanation/domain-enrollment-and-route-only-dns.adoc[Fleet Realm Enrollment, OS CA Trust & Route-Only DNS]
+* What
+** xref:what/explanation/client-enrollment-ca-and-resolved-architecture.adoc[Client Enrollment, CA Anchor & Scoped Resolver Architecture]
+* How
+** xref:how/how-to/authenticate-and-elevate-privileges-user.adoc[Authenticate & Elevate Privileges with FreeIPA (User)]
+** xref:how/how-to/verify-route-only-dns-user.adoc[Verify Route-Only DNS (User)]
+** xref:how/how-to/enroll-and-reset-hosts-admin.adoc[Enroll, Tune & Reset FreeIPA Client Hosts (Admin)]
+** xref:how/reference/role-variables.adoc[Role Variables Reference]

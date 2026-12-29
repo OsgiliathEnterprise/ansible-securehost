@@ -1,0 +1,1 @@
+**Enrolls every fleet machine (`ipaclients` and `ipaservers`) into the FreeIPA realm (`tcharl.ansible_securehost`)** — configuring SSSD & Kerberos host keytabs, installing the FreeIPA root CA into `/etc/pki/ca-trust/source/anchors/ipa-ca.pem`, and binding each NIC's `systemd-resolved` link route-only to `idm`.
